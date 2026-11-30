@@ -1,0 +1,140 @@
+# Open Phaser
+
+A stereo phaser in VST3 and CLAP formats (plus Audio Unit on macOS), written in Rust with
+[nice-plug](https://codeberg.org/RustAudio/nice-plug) and egui: a chain of all-pass stages swept
+by an LFO, locked to your song's tempo if you like, blended with the dry sound to cut moving
+notches through the spectrum.
+
+<img src="docs/screenshots/plugin.png" alt="Open Phaser with six stages and 50% feedback: the response curve of each channel with three deep notches, the trail of the notches sweeping back and forth below it, the LFO's sine with a dot for each channel, input and output meters with a dry/wet bar, and the modulation, phaser and output knobs" width="760">
+
+- **2 to 12 all-pass stages**, in pairs: every two stages make one notch, so 12 stages give six.
+  Changing the count crossfades instead of clicking.
+- **Rate** from 0.02 to 10 Hz, or **synced** to the host's tempo from 8 bars to 1/32
+  (straight, dotted or triplet). Synced, the LFO follows the song position, so it sweeps the
+  same way on every playback. A **sine** or **triangle** LFO.
+- **Depth**: how far the notches sweep, up to three octaves either side of the **Center**
+  (50 Hz to 5 kHz).
+- **Feedback** from -90% to +90%: sharper notches with resonant peaks between them. The level is
+  compensated, so turning it up changes the colour more than the loudness.
+- **Stereo**: how far ahead the right channel's LFO runs of the left's, up to 180°, where the
+  channels sweep in opposite directions.
+- **Mix** with the dry sound (50% makes the deepest notches, and at 0% the dry signal comes
+  through bit for bit) and **Output** gain.
+- The **response of each channel** as it is right now, with the **notches' trail** over the
+  last few seconds below it, the **LFO's shape** with where each channel is in it, the mix, and
+  **input and output meters**.
+- Mono or stereo, with no latency. Drag the corner to resize the window. Drag a knob up or down
+  to turn it, hold Shift for fine steps, and double-click to reset it.
+
+## How it works
+
+Each channel runs its input through a chain of first-order all-pass filters, all at the corner
+frequency the LFO sets for that sample. An all-pass leaves every frequency's level alone and
+only turns its phase, more and more towards the top; mixed with the dry signal, the
+frequencies the chain turns by an odd multiple of 180° cancel out, which makes the notches.
+The stages are topology-preserving filters, so they can be swept every sample without zipper
+noise, and the feedback around the chain is solved in the same sample rather than through a
+delay, so the notches land exactly where the editor draws them. [`src/lfo.rs`](src/lfo.rs) is
+the LFO and [`src/phaser.rs`](src/phaser.rs) the engine, each with its own tests. Nothing is
+allocated on the audio thread.
+
+Decisions behind the design, and the alternatives that were turned down, are recorded in
+[`docs/adr/`](docs/adr). Check there before changing how something works. An ADR marked
+`proposed` isn't built on `main` yet.
+
+## Building
+
+```sh
+cargo xtask bundle phaser --release
+```
+
+This writes `target/bundled/OpenPhaser.vst3` and `OpenPhaser.clap`. On Windows, copy them to
+`C:\Program Files\Common Files\VST3` and `C:\Program Files\Common Files\CLAP`, or use the
+installer below.
+
+Every push to `main` and every pull request is built for Windows, Linux and macOS (universal:
+Apple Silicon and Intel) by `.github/workflows/build.yml`. The bundles are attached to each run
+as artifacts. A pull request that only changes the website or documentation (`site/`, `docs/`,
+`.claude/`, `.github/workflows/pages.yml` or any `.md` file) skips the build steps, so its
+required checks pass at once.
+
+The macOS build also has `OpenPhaser.component`, an Audio Unit for Logic, GarageBand and other
+hosts that only load Audio Units. It's the CLAP wrapped with
+[clap-wrapper](https://github.com/free-audio/clap-wrapper), with the CLAP inside it, so it works
+on its own. To build it on a Mac, run `./au/build.sh` after
+`cargo xtask bundle-universal phaser --release`. CI checks it with Apple's `auval`.
+
+The macOS builds aren't signed, so macOS blocks them at first. After copying them to
+`~/Library/Audio/Plug-Ins/VST3`, `~/Library/Audio/Plug-Ins/CLAP` and
+`~/Library/Audio/Plug-Ins/Components`, clear the quarantine flag with
+`xattr -dr com.apple.quarantine` on each bundle.
+
+There's also a standalone app:
+
+```sh
+cargo run --release --bin phaser-standalone -- --input-device ""
+```
+
+An empty `--input-device` lists the available inputs. Pass one of the names to process it. If
+WASAPI complains about the buffer size, pass `--sample-rate` and `--period-size` to match the
+interface, such as `--sample-rate 44100 --period-size 1024`. The standalone has no transport,
+so a synced LFO runs at 120 BPM.
+
+### Installing on Windows with the wizard
+
+Download `open-phaser-<version>-windows-setup.exe` from the
+[latest release](https://github.com/hamelatoire-plugins/open-phaser/releases/latest) and run
+it. It asks for administrator rights, then has a checkbox for each format: VST3 goes to
+`C:\Program Files\Common Files\VST3` and CLAP to `C:\Program Files\Common Files\CLAP`. Run it
+again to update. The installer isn't signed, so SmartScreen may warn about it. Choose
+"More info", then "Run anyway".
+
+To build the installer yourself, install [Inno Setup](https://jrsoftware.org/isinfo.php) 6,
+bundle the plugin, then run `installer/windows/build.ps1`:
+
+```powershell
+cargo xtask bundle phaser --release
+./installer/windows/build.ps1
+```
+
+It writes the installer to `target/installer/`.
+
+## Tests
+
+```sh
+cargo test --lib
+```
+
+The tests check that mix 0 passes the input through bit for bit (even while the stage count
+crossfades), that the chain on its own is an all-pass, that the notches sit where the formula
+puts them and are complete at mix 50% whatever the feedback, that the drawn response matches
+what the processing measures, that feedback compensation keeps the average level within 3 dB,
+that the sweep is in octaves and clamped, that the Stereo control offsets the right channel,
+that changing the stage count doesn't click, that it stays stable at maximum positive and
+negative feedback, that nothing produces NaNs or denormals at extreme settings or from NaN and
+infinite input, mono input, the synced rates and the phase locked to the song position, and
+that processing never allocates.
+
+## Releases
+
+To publish a [release](https://github.com/hamelatoire-plugins/open-phaser/releases), add a
+label to the pull request before merging it:
+
+| Label           | Example         |
+| --------------- | --------------- |
+| `release:patch` | 0.1.4 → 0.1.5   |
+| `release:minor` | 0.1.4 → 0.2.0   |
+| `release:major` | 0.1.4 → 1.0.0   |
+
+A merge without one of these labels publishes nothing. The release has the VST3 and CLAP
+bundles for Windows, Linux and macOS attached, the Audio Unit in the macOS zip, and the Windows
+installer. To publish a specific version, push a tag such as `v0.2.0`. See
+[ADR 0008](docs/adr/0008-release-label-on-the-pull-request.md).
+
+After a release, run `/update-website` in Claude Code. The skill in
+`.claude/skills/update-website/` compares the site in `site/` with what the release contains,
+then opens a pull request for whatever is out of date.
+
+## Licence
+
+GPL-3.0-or-later; see `COPYING`.
