@@ -18,6 +18,11 @@ notches through the spectrum.
   compensated, so turning it up changes the colour more than the loudness.
 - **Stereo**: how far ahead the right channel's LFO runs of the left's, up to 180°, where the
   channels sweep in opposite directions.
+- **Ten factory presets** in the header's Preset menu, free-running and synced: Gentle Sweep,
+  Vintage Swirl, Jet Sweep, Funky Keys, Eighth Pulse, Two-Bar Drift, Wide Pad, Hollow Tube,
+  Bass Phase and Underwater Vibrato. A preset sets every knob except Output, goes through the
+  host so it can be undone, and the menu reads "Custom" once a knob moves
+  ([ADR 0011](docs/adr/0011-factory-presets.md)).
 - **Mix** with the dry sound (50% makes the deepest notches, and at 0% the dry signal comes
   through bit for bit) and **Output** gain.
 - The **response of each channel** as it is right now, with the **notches' trail** over the
@@ -112,8 +117,9 @@ what the processing measures, that feedback compensation keeps the average level
 that the sweep is in octaves and clamped, that the Stereo control offsets the right channel,
 that changing the stage count doesn't click, that it stays stable at maximum positive and
 negative feedback, that nothing produces NaNs or denormals at extreme settings or from NaN and
-infinite input, mono input, the synced rates and the phase locked to the song position, and
-that processing never allocates.
+infinite input, mono input, the synced rates and the phase locked to the song position, that
+processing never allocates, and that every factory preset names real parameters within their
+ranges, stays free of NaNs and is recognised by the menu until a knob moves.
 
 ## Releases
 
