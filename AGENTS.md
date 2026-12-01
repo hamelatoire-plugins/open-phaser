@@ -17,14 +17,14 @@ Check changes to the editor in a host or the standalone, since the tests only co
 - `src/lfo.rs`: the shapes, the synced note lengths, and the phase locked to the song position (ADR 0005).
 - `src/phaser.rs`: the engine: the TPT all-pass chain with zero-delay feedback (ADR 0003), the sweep in octaves (ADR 0004), the feedback's level compensation (ADR 0006), the stage-count crossfade, mix and output gain. `response` and `notch_frequencies` are what the editor draws; keep them in step with the processing (`response_matches_the_processing`).
 - `src/presets.rs`: the factory presets and the menu's matching (ADR 0011). A preset sets every parameter but Output; add new ones at the end.
-- `src/lib.rs`: parameters, the host transport and what the editor reads. `src/editor.rs`: the window.
+- `src/lib.rs`: parameters, the host transport and what the editor reads. `src/editor.rs`: the window, with its simple and advanced views (ADR 0013).
 
 ## Rules the code depends on
 
 - **Real-time safe `process`:** allocate nothing in `process` and never lock on the audio thread. `assert_process_allocs` fails debug builds that allocate in `process`, and `processing_never_allocates` makes the same check in the tests; keep it passing.
 - **Mix 0 is bit-transparent and there's no latency:** the dry path is never delayed or filtered, and the feedback compensation is exactly 1 at mix 0 (`mix_zero_is_bit_transparent`, ADRs 0003 and 0006).
 - **No NaNs or denormals out:** non-finite input is treated as silence, stage states are flushed, and feedback is capped at ±90% (`no_nans_or_denormals_at_extreme_settings`, `stable_at_max_feedback`).
-- **Saved identities are permanent:** hosts save the parameter `#[id]`s, the enum variant `#[id]`s, `CLAP_ID`, `VST3_CLASS_ID`, the AU's manufacturer and subtype codes in `au/CMakeLists.txt` (ADR 0010), the installer's `AppId` (ADR 0009) and the macOS package identifiers (ADR 0012). Renaming one breaks every saved session or install, so add new ones beside the old ones.
+- **Saved identities are permanent:** hosts save the parameter `#[id]`s, the enum variant `#[id]`s, the `advanced_view` persist key (ADR 0013), `CLAP_ID`, `VST3_CLASS_ID`, the AU's manufacturer and subtype codes in `au/CMakeLists.txt` (ADR 0010), the installer's `AppId` (ADR 0009) and the macOS package identifiers (ADR 0012). Renaming one breaks every saved session or install, so add new ones beside the old ones.
 - **GPL-3.0-or-later:** the project's licence (ADR 0002). A new dependency needs a GPL-compatible licence.
 
 ## Pull requests

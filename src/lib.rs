@@ -224,6 +224,10 @@ pub struct PhaserParams {
     pub mix: FloatParam,
     #[id = "output"]
     pub output: FloatParam,
+    /// Whether the window shows every control. Saved with the session, not a parameter, so
+    /// hosts don't list it for automation (ADR 0013).
+    #[persist = "advanced_view"]
+    pub advanced_view: Arc<AtomicBool>,
 }
 
 pub fn hz_to_string(v: f32) -> String {
@@ -280,11 +284,24 @@ impl Default for PhaserParams {
                 .with_smoother(SmoothingStyle::Linear(30.0))
                 .with_step_size(0.1)
                 .with_unit(" dB"),
+            advanced_view: Arc::new(AtomicBool::new(false)),
         }
     }
 }
 
 impl PhaserParams {
+    /// The names of the controls only the advanced view shows that are away from their
+    /// defaults, so the simple view can say that something it hides is shaping the sound.
+    pub fn hidden_changes(&self) -> Vec<&'static str> {
+        fn changed<P: Param>(param: &P) -> bool {
+            param.unmodulated_normalized_value() != param.default_normalized_value()
+        }
+        [("Shape", changed(&self.shape)), ("Center", changed(&self.center)), ("Stereo", changed(&self.stereo))]
+            .into_iter()
+            .filter_map(|(name, changed)| changed.then_some(name))
+            .collect()
+    }
+
     pub fn lfo_rate(&self) -> Rate {
         if self.sync.value() {
             Rate::Sync(self.division.value().division())
@@ -514,6 +531,30 @@ mod tests {
     fn set_plain<P: Param>(param: &P, plain: P::Plain) {
         let ptr = param.as_ptr();
         unsafe { ptr._internal_set_normalized_value(param.preview_normalized(plain)) };
+    }
+
+    #[test]
+    fn simple_view_flags_hidden_controls_that_shape_the_sound() {
+        let params = PhaserParams::default();
+        assert!(params.hidden_changes().is_empty());
+        set_plain(&params.center, 2_000.0);
+        set_plain(&params.shape, ShapeParam::Triangle);
+        assert_eq!(params.hidden_changes(), ["Shape", "Center"]);
+        // Controls the simple view shows don't count.
+        set_plain(&params.feedback, 0.5);
+        set_plain(&params.stages, StagesParam::Eight);
+        assert_eq!(params.hidden_changes().len(), 2);
+    }
+
+    #[test]
+    fn the_view_is_saved_with_the_session() {
+        let params = PhaserParams::default();
+        params.advanced_view.store(true, Ordering::Relaxed);
+        let saved = params.serialize_fields();
+        let loaded = PhaserParams::default();
+        assert!(!loaded.advanced_view.load(Ordering::Relaxed));
+        loaded.deserialize_fields(&saved);
+        assert!(loaded.advanced_view.load(Ordering::Relaxed));
     }
 
     #[test]

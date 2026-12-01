@@ -166,6 +166,16 @@ fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, params: &PhaserParams, shared: &
     ui.horizontal(|ui| {
         ui.label(RichText::new("OPEN PHASER").size(17.0).strong().color(Color32::from_gray(225)));
         ui.add_space(20.0);
+        let advanced = params.advanced_view.load(Ordering::Relaxed);
+        for (text, value, hover) in [
+            ("SIMPLE", false, "The main controls only. The hidden ones keep working as set"),
+            ("ADVANCED", true, "Every control: the LFO's shape, the center of the sweep and the stereo offset"),
+        ] {
+            if ui.add_sized([84.0, 22.0], egui::Button::selectable(advanced == value, text)).on_hover_text(hover).clicked() {
+                params.advanced_view.store(value, Ordering::Relaxed);
+            }
+        }
+        ui.add_space(20.0);
         ui.label(RichText::new("PRESET").color(LABEL));
         let selected = current(params);
         egui::ComboBox::from_id_salt("preset")
@@ -317,18 +327,20 @@ fn lfo_view(ui: &mut egui::Ui, rect: Rect, params: &PhaserParams, shared: &Share
     painter.text(Pos2::new(rect.center().x, rect.bottom() - 12.0), Align2::CENTER_BOTTOM, legend, FontId::proportional(11.0), DIM);
 }
 
-/// The three sections of knobs along the bottom.
+/// The three sections of knobs along the bottom. The simple view leaves out Stereo, Center and
+/// the LFO's shape, and says so when one of them is away from its default.
 fn controls(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &PhaserParams, shared: &Shared) {
+    let advanced = params.advanced_view.load(Ordering::Relaxed);
     let gap = 10.0;
-    let cell = (rect.width() - 2.0 * gap) / 10.0;
+    let cell = (rect.width() - 2.0 * gap) / if advanced { 10.0 } else { 8.0 };
     let mut left = rect.left();
     let mut section = |cells: f32| {
         let r = Rect::from_min_max(Pos2::new(left, rect.top()), Pos2::new(left + cells * cell, rect.bottom()));
         left = r.right() + gap;
         r
     };
-    let mod_rect = section(5.0);
-    let phaser_rect = section(3.0);
+    let mod_rect = section(if advanced { 5.0 } else { 4.0 });
+    let phaser_rect = section(if advanced { 3.0 } else { 2.0 });
     let out_rect = section(2.0);
     let knob_area = |r: Rect, i: usize| Rect::from_min_size(Pos2::new(r.left() + cell * i as f32, r.top() + 30.0), Vec2::new(cell, 84.0));
 
@@ -345,9 +357,12 @@ fn controls(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &Phaser
         knob(ui, setter, &params.rate, "RATE", "The LFO's speed in cycles per second", true, 0.0, knob_area(mod_rect, 0));
     }
     knob(ui, setter, &params.depth, "DEPTH", "How far the LFO sweeps the notches: 100% is three octaves either side of the center", true, 0.0, knob_area(mod_rect, 1));
-    knob(ui, setter, &params.stereo, "STEREO", "How far ahead the right channel's LFO runs of the left's. 180° sweeps them in opposite directions", stereo, 0.0, knob_area(mod_rect, 2));
+    if advanced {
+        knob(ui, setter, &params.stereo, "STEREO", "How far ahead the right channel's LFO runs of the left's. 180° sweeps them in opposite directions", stereo, 0.0, knob_area(mod_rect, 2));
+    }
     {
-        let area = Rect::from_min_max(Pos2::new(mod_rect.left() + cell * 3.0 + 8.0, mod_rect.top() + 34.0), Pos2::new(mod_rect.right() - 12.0, mod_rect.top() + 100.0));
+        let buttons_cell = if advanced { 3.0 } else { 2.0 };
+        let area = Rect::from_min_max(Pos2::new(mod_rect.left() + cell * buttons_cell + 8.0, mod_rect.top() + 34.0), Pos2::new(mod_rect.right() - 12.0, mod_rect.top() + 100.0));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
         child.spacing_mut().item_spacing = Vec2::new(6.0, 8.0);
         let w = (area.width() - 6.0) / 2.0;
@@ -365,26 +380,50 @@ fn controls(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &Phaser
             }
         });
         let shape = params.shape.value();
-        child.horizontal(|ui| {
-            for (s, text, hover) in [
-                (ShapeParam::Sine, "SINE", "A smooth sweep that lingers at the ends"),
-                (ShapeParam::Triangle, "TRI", "A sweep at an even speed, turning sharply at the ends"),
-            ] {
-                if ui.add_sized([w, 24.0], egui::Button::selectable(shape == s, text)).on_hover_text(hover).clicked() && shape != s {
-                    set(setter, &params.shape, s);
+        if advanced {
+            child.horizontal(|ui| {
+                for (s, text, hover) in [
+                    (ShapeParam::Sine, "SINE", "A smooth sweep that lingers at the ends"),
+                    (ShapeParam::Triangle, "TRI", "A sweep at an even speed, turning sharply at the ends"),
+                ] {
+                    if ui.add_sized([w, 24.0], egui::Button::selectable(shape == s, text)).on_hover_text(hover).clicked() && shape != s {
+                        set(setter, &params.shape, s);
+                    }
                 }
-            }
-        });
+            });
+        }
     }
 
     knob(ui, setter, &params.stages, "STAGES", "How many all-pass stages: every two make one notch", true, 0.0, knob_area(phaser_rect, 0));
-    knob(ui, setter, &params.center, "CENTER", "The stages' frequency in the middle of the sweep", true, 0.0, knob_area(phaser_rect, 1));
+    if advanced {
+        knob(ui, setter, &params.center, "CENTER", "The stages' frequency in the middle of the sweep", true, 0.0, knob_area(phaser_rect, 1));
+    }
     let zero = params.feedback.preview_normalized(0.0);
-    knob(ui, setter, &params.feedback, "FEEDBACK", "Feeds the stages' output back into them: sharper notches and resonant peaks between them. Negative moves the peaks", true, zero, knob_area(phaser_rect, 2));
+    let feedback_cell = if advanced { 2 } else { 1 };
+    knob(ui, setter, &params.feedback, "FEEDBACK", "Feeds the stages' output back into them: sharper notches and resonant peaks between them. Negative moves the peaks", true, zero, knob_area(phaser_rect, feedback_cell));
 
     knob(ui, setter, &params.mix, "MIX", "The phased sound against the dry one. 50% makes the deepest notches, 0% is the dry signal untouched", true, 0.0, knob_area(out_rect, 0));
     let zero = params.output.preview_normalized(0.0);
     knob(ui, setter, &params.output, "OUTPUT", "The level after the mix", true, zero, knob_area(out_rect, 1));
+
+    if !advanced {
+        hidden_note(ui, Rect::from_min_max(Pos2::new(rect.left() + 12.0, rect.bottom() - 26.0), Pos2::new(phaser_rect.right() - 12.0, rect.bottom() - 6.0)), params);
+    }
+}
+
+/// In the simple view, names the hidden controls that are away from their defaults, since they
+/// still shape the sound. Clicking it opens the advanced view.
+fn hidden_note(ui: &mut egui::Ui, rect: Rect, params: &PhaserParams) {
+    let hidden = params.hidden_changes();
+    if hidden.is_empty() {
+        return;
+    }
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    let text = format!("Also set in Advanced: {}", hidden.join(", "));
+    let label = egui::Label::new(RichText::new(text).size(11.0).color(NEGATIVE)).truncate().sense(Sense::click());
+    if child.add(label).on_hover_text("These controls are hidden here but still shape the sound. Click to show them").clicked() {
+        params.advanced_view.store(true, Ordering::Relaxed);
+    }
 }
 
 fn level_meters(ui: &mut egui::Ui, rect: Rect, meters: &Meters, shared: &Shared, params: &PhaserParams) {

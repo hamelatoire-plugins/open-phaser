@@ -5,7 +5,7 @@ A stereo phaser in VST3 and CLAP formats (plus Audio Unit on macOS), written in 
 by an LFO, locked to your song's tempo if you like, blended with the dry sound to cut moving
 notches through the spectrum.
 
-<img src="docs/screenshots/plugin.png" alt="Open Phaser with six stages and 50% feedback: the response curve of each channel with three deep notches, the trail of the notches sweeping back and forth below it, the LFO's sine with a dot for each channel, input and output meters with a dry/wet bar, and the modulation, phaser and output knobs" width="760">
+<img src="docs/screenshots/plugin.png" alt="Open Phaser's simple view on the Eighth Pulse preset, six stages and 50% feedback: the response curve of each channel with three deep notches, the trail of the notches sweeping back and forth below it, the LFO's triangle with a dot for each channel, input and output meters with a dry/wet bar, the rate, depth, stages, feedback, mix and output knobs, and an orange note that the shape and center are also set in the advanced view" width="760">
 
 - **2 to 12 all-pass stages**, in pairs: every two stages make one notch, so 12 stages give six.
   Changing the count crossfades instead of clicking.
@@ -23,6 +23,14 @@ notches through the spectrum.
   Bass Phase and Underwater Vibrato. A preset sets every knob except Output, goes through the
   host so it can be undone, and the menu reads "Custom" once a knob moves
   ([ADR 0011](docs/adr/0011-factory-presets.md)).
+- **Simple and advanced views**, picked at the top of the window. The simple view (the default)
+  shows Rate with its Hz/Sync switch, Depth, Stages, Feedback, Mix and Output; the advanced view
+  adds the LFO's Shape, the Center and the Stereo offset. Hidden controls keep working as set, and
+  the simple view names any that are away from their defaults ("Also set in Advanced: …"; click it
+  to open the advanced view). The view is saved with the session
+  ([ADR 0013](docs/adr/0013-simple-and-advanced-views.md)).
+
+  <img src="docs/screenshots/plugin-advanced.png" alt="The advanced view on the same preset, adding the Stereo knob, the Sine and Tri shape switch and the Center knob" width="760">
 - **Mix** with the dry sound (50% makes the deepest notches, and at 0% the dry signal comes
   through bit for bit) and **Output** gain.
 - The **response of each channel** as it is right now, with the **notches' trail** over the
