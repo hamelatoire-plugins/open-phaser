@@ -31,6 +31,11 @@ notches through the spectrum.
   ([ADR 0013](docs/adr/0013-simple-and-advanced-views.md)).
 
   <img src="docs/screenshots/plugin-advanced.png" alt="The advanced view on the same preset, adding the Stereo knob, the Sine and Tri shape switch and the Center knob" width="760">
+- **User presets** in the same Preset menu: **Save** the current settings under a name, load them
+  later, and **Delete** them. Each is a JSON file in `Documents\Hamelatoire\Open Phaser\Presets`
+  on Windows, `~/Documents/Hamelatoire/Open Phaser/Presets` on Linux, or
+  `~/Library/Audio/Presets/Hamelatoire/Open Phaser/Presets` on macOS; the **Folder** button opens
+  it, and copying a file there shares the preset ([ADR 0014](docs/adr/0014-user-presets.md)).
 - **Mix** with the dry sound (50% makes the deepest notches, and at 0% the dry signal comes
   through bit for bit) and **Output** gain.
 - The **response of each channel** as it is right now, with the **notches' trail** over the
@@ -157,7 +162,10 @@ that changing the stage count doesn't click, that it stays stable at maximum pos
 negative feedback, that nothing produces NaNs or denormals at extreme settings or from NaN and
 infinite input, mono input, the synced rates and the phase locked to the song position, that
 processing never allocates, and that every factory preset names real parameters within their
-ranges, stays free of NaNs and is recognised by the menu until a knob moves.
+ranges, stays free of NaNs and is recognised by the menu until a knob moves. The user presets
+are checked by their own tests in `src/user_presets.rs`: saving and loading round-trip, unknown
+and missing parameters are handled, bad files are skipped, and names are made safe for file
+names.
 
 ## Releases
 

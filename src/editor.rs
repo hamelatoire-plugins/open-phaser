@@ -1,7 +1,8 @@
 use crate::lfo::shape_value;
 use crate::phaser::{notch_frequencies, response, MAX_DEPTH_OCTAVES};
-use crate::presets::{current, PRESETS};
-use crate::{PhaserParams, ShapeParam, Shared, FLOOR_DB};
+use crate::presets::{current, KEPT, PRESETS};
+use crate::user_presets::{Factory, PresetMenu};
+use crate::{OpenPhaser, PhaserParams, ShapeParam, Shared, FLOOR_DB};
 use egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Shape as Path, Stroke, Vec2};
 use nice_plug::{context::gui::GuiContext, editor::dpi::LogicalSize, prelude::*};
 use nice_plug_egui::{
@@ -54,7 +55,14 @@ pub fn create(editor_state: Arc<EguiEditorState>, params: Arc<PhaserParams>, sha
         editor_state,
         RepaintNotifier::new(),
         EguiNiceSettings::new().with_resize_hint(ResizeHint::resizable().with_min_logical_size(MIN_SIZE)),
-        PhaserEditor { params, shared, gui: None, meters: Meters::default(), history: VecDeque::with_capacity(HISTORY) },
+        PhaserEditor {
+            presets: PresetMenu::new(OpenPhaser::NAME, OpenPhaser::CLAP_ID, &KEPT, params.user_preset.clone()),
+            params,
+            shared,
+            gui: None,
+            meters: Meters::default(),
+            history: VecDeque::with_capacity(HISTORY),
+        },
     )
 }
 
@@ -91,6 +99,8 @@ pub struct PhaserEditor {
     meters: Meters,
     /// Each channel's corner frequency at each editor frame, the newest at the back.
     history: VecDeque<[f32; 2]>,
+    /// The preset menu, with the factory presets and the user's own (ADR 0014).
+    presets: PresetMenu,
 }
 
 impl NiceEguiApp for PhaserEditor {
@@ -106,6 +116,7 @@ impl NiceEguiApp for PhaserEditor {
         style.visuals.selection.bg_fill = ACCENT.gamma_multiply(0.6);
         ctx.set_global_style(style);
         self.gui = Some(gui);
+        self.presets.refresh();
         Ok(())
     }
 
@@ -126,13 +137,14 @@ impl NiceEguiApp for PhaserEditor {
         }
         self.history.push_back(std::array::from_fn(|c| shared.corner_hz[c].load(Ordering::Relaxed)));
         let (meters, history) = (&self.meters, &self.history);
+        let presets = &mut self.presets;
         ui.ctx().request_repaint();
 
         ResizableWindow::new("resize")
             .min_size(Vec2::new(MIN_SIZE.width, MIN_SIZE.height))
             .show(ui, |ui| {
                 egui::Frame::default().inner_margin(10.0).show(ui, |ui| {
-                    top_bar(ui, gui, params, shared);
+                    top_bar(ui, gui, params, shared, presets);
                     ui.add_space(6.0);
 
                     let full = ui.available_rect_before_wrap();
@@ -162,7 +174,7 @@ fn set<P: Param>(setter: &ParamSetter, param: &P, value: P::Plain) {
     setter.end_set_parameter(param);
 }
 
-fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, params: &PhaserParams, shared: &Shared) {
+fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, params: &PhaserParams, shared: &Shared, presets: &mut PresetMenu) {
     ui.horizontal(|ui| {
         ui.label(RichText::new("OPEN PHASER").size(17.0).strong().color(Color32::from_gray(225)));
         ui.add_space(20.0);
@@ -177,18 +189,11 @@ fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, params: &PhaserParams, shared: &
         }
         ui.add_space(20.0);
         ui.label(RichText::new("PRESET").color(LABEL));
-        let selected = current(params);
-        egui::ComboBox::from_id_salt("preset")
-            .width(170.0)
-            .selected_text(selected.map_or("Custom", |p| p.name))
-            .show_ui(ui, |ui| {
-                for preset in &PRESETS {
-                    let is = selected.is_some_and(|p| p.name == preset.name);
-                    if ui.selectable_label(is, preset.name).on_hover_text(preset.description).clicked() {
-                        preset.apply(params, gui);
-                    }
-                }
-            });
+        let factory: Vec<Factory> = PRESETS.iter().map(|p| Factory { name: p.name, description: p.description }).collect();
+        let selected = current(params).and_then(|c| PRESETS.iter().position(|p| p.name == c.name));
+        if let Some(preset) = presets.ui(ui, params, gui, &factory, selected).and_then(|i| PRESETS.get(i)) {
+            preset.apply(params, gui);
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let tempo = shared.tempo.load(Ordering::Relaxed);
             let playing = shared.playing.load(Ordering::Relaxed);

@@ -1,12 +1,13 @@
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 mod editor;
 pub mod lfo;
 pub mod phaser;
 pub mod presets;
+pub mod user_presets;
 
 use lfo::{Division, Rate, Shape};
 use phaser::{BlockSettings, Phaser, SampleSettings, MAX_CENTER_HZ, MAX_CHANNELS, MAX_FEEDBACK, MIN_CENTER_HZ};
@@ -228,6 +229,10 @@ pub struct PhaserParams {
     /// hosts don't list it for automation (ADR 0013).
     #[persist = "advanced_view"]
     pub advanced_view: Arc<AtomicBool>,
+    /// The user preset last loaded or saved, so the menu still shows it after the editor or
+    /// the project is reopened (ADR 0014).
+    #[persist = "user-preset"]
+    pub user_preset: Arc<RwLock<String>>,
 }
 
 pub fn hz_to_string(v: f32) -> String {
@@ -285,6 +290,7 @@ impl Default for PhaserParams {
                 .with_step_size(0.1)
                 .with_unit(" dB"),
             advanced_view: Arc::new(AtomicBool::new(false)),
+            user_preset: Arc::new(RwLock::new(String::new())),
         }
     }
 }
