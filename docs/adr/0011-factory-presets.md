@@ -22,3 +22,4 @@ A blank phaser asks a lot of someone who just wants a classic guitar swirl or a 
 - Applying a preset is one undo step per parameter in hosts that don't group gestures.
 - The presets use generic names only; don't name them after products or brands.
 - New presets go at the end of `PRESETS`; their order is the menu's order.
+- The same menu also lists the user's own presets, saved as files; they follow the same Output rule and are described in [ADR 0014](0014-user-presets.md).
